@@ -114,21 +114,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnRenew = makeButton("Assinar / Renovar (Pix)", "#7C3AED") {
+            val url = LicenseManager.RENEW_URL.trim()
+            val uri = Uri.parse(url)
             try {
-                val url = LicenseManager.RENEW_URL.trim()
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                startActivity(Intent.createChooser(intent, "Abrir pagamento"))
-            } catch (e: Exception) {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("Pix", LicenseManager.RENEW_URL))
-                android.widget.Toast.makeText(
-                    this,
-                    "Link copiado! Cole no navegador.",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                        setPackage("com.android.chrome")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(chromeIntent)
+                } catch (_: Exception) {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Pix", url))
+                    android.widget.Toast.makeText(
+                        this,
+                        "Link copiado! Cole no navegador.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
 
