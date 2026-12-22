@@ -18,6 +18,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
@@ -114,32 +115,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val btnRenew = makeButton("Assinar / Renovar (Pix)", "#7C3AED") {
-            val rawUrl = LicenseManager.RENEW_URL.trim()
-            val url = Regex("https?://\\S+").find(rawUrl)?.value ?: rawUrl
-            val uri = Uri.parse(url)
-            try {
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(intent)
-            } catch (_: Exception) {
-                try {
-                    val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                        setPackage("com.android.chrome")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    startActivity(chromeIntent)
-                } catch (_: Exception) {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Pix", url))
-                    android.widget.Toast.makeText(
-                        this,
-                        "Link copiado! Cole no navegador.",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
+        val btnRenew = makeButton("Assinar / Renovar (Pix - ${LicenseManager.PIX_VALUE})", "#7C3AED") {
+            showPixDialog()
         }
 
         licenseCard.addView(licenseTitle)
@@ -162,6 +139,26 @@ class MainActivity : AppCompatActivity() {
 
         val btnAccess = makeButton("2. Ativar Acessibilidade (TreinaBot)", "#047857") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        val btnShowHud = makeButton("Mostrar / Reabrir HUD Flutuante", "#0284C7") {
+            if (!Settings.canDrawOverlays(this)) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Ative primeiro a permissão de Sobreposição (HUD).",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else if (!isAccessibilityEnabled()) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Ative primeiro a Acessibilidade do TreinaBot.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                val ok = TreinaAccessibilityService.showHudIfConnected()
+                val msg = if (ok) "HUD reaberto na tela!" else "Desligue e ligue a Acessibilidade para iniciar o HUD."
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
 
         val btnAppInfo = makeButton("Abrir Info do App (Config. Restritas)", "#334155") {
@@ -245,6 +242,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(tvStatusAccess)
         root.addView(btnOverlay)
         root.addView(btnAccess)
+        root.addView(btnShowHud)
         root.addView(btnAppInfo)
         root.addView(btnTutorial)
         root.addView(tutorialCard)
@@ -327,6 +325,67 @@ class MainActivity : AppCompatActivity() {
             }
             gravity = Gravity.CENTER
             setOnClickListener { onClick() }
+        }
+    }
+
+    private fun showPixDialog() {
+        val message = buildString {
+            appendLine("Valor da assinatura: ${LicenseManager.PIX_VALUE}")
+            appendLine()
+            appendLine("Chave Pix (Celular):")
+            appendLine(LicenseManager.PIX_KEY_DISPLAY)
+            appendLine()
+            appendLine("1. Toque em 'Copiar Chave Pix' e pague pelo app do seu banco.")
+            append("2. Depois toque em 'Enviar Comprovante' no WhatsApp para receber sua chave de acesso.")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Pagamento via Pix")
+            .setMessage(message)
+            .setPositiveButton("Copiar Chave Pix") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(
+                    android.content.ClipData.newPlainText("Chave Pix", LicenseManager.PIX_KEY)
+                )
+                android.widget.Toast.makeText(
+                    this,
+                    "Chave Pix ${LicenseManager.PIX_KEY} copiada! Cole no app do seu banco.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+            .setNeutralButton("Enviar Comprovante") { _, _ ->
+                openWhatsAppReceipt()
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun openWhatsAppReceipt() {
+        val url = LicenseManager.RENEW_URL.trim()
+        val uri = Uri.parse(url)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage("com.android.chrome")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(chromeIntent)
+            } catch (_: Exception) {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(
+                    android.content.ClipData.newPlainText("WhatsApp", LicenseManager.PIX_KEY)
+                )
+                android.widget.Toast.makeText(
+                    this,
+                    "WhatsApp copiado: ${LicenseManager.PIX_KEY_DISPLAY}",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 

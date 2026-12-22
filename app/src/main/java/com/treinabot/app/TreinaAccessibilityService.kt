@@ -19,6 +19,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.Switch
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
@@ -30,11 +31,27 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 class TreinaAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        var instance: TreinaAccessibilityService? = null
+
+        fun showHudIfConnected(): Boolean {
+            val svc = instance ?: return false
+            svc.handler.post {
+                if (Settings.canDrawOverlays(svc)) {
+                    svc.showFloatingHud()
+                }
+            }
+            return true
+        }
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var windowManager: WindowManager? = null
@@ -48,9 +65,16 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var btnMode: Button? = null
     private var etPassword: EditText? = null
     private var btnSavePass: Button? = null
+    private var swSpeed: Switch? = null
+    private var tvTitle: TextView? = null
+    private var btnResetRef: Button? = null
+    private var btnRowRef: LinearLayout? = null
+    private var passRowRef: LinearLayout? = null
     private var contentContainer: LinearLayout? = null
     private var btnMinimize: TextView? = null
     private var isMinimized = false
+    private var hudScale = 1.0f // 0.8f to 1.5f
+    private var isTurboSpeed = true
 
     // Bot State
     @Volatile
@@ -68,16 +92,21 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var nextAllowedActionTime = 0L
     private var activeCardKey = ""
     private var consecutiveScrolls = 0
+    private var isVerifyingPass = false
+    private var verifyUpSwipesRemaining = 0
     private var savedSignPassword = ""
     private var passwordFilledTime = 0L
 
     private val PASS_PREFS = "treinabot_sign_prefs"
-    private val PASS_KEY = "sign_password" 
+    private val PASS_KEY = "sign_password"
+    private val SCALE_KEY = "hud_scale"
+    private val SPEED_KEY = "turbo_speed"
 
-    // Turbo timing constants
-    private val LOOP_DELAY_MS = 120L
-    private val TAP_DURATION_MS = 25L
-    private val OPTION_TO_NEXT_DELAY_MS = 95L
+    // Dynamic timing based on speed switch (Normal vs Turbo)
+    private fun loopDelayMs(): Long = if (isTurboSpeed) 120L else 380L
+    private fun tapDurationMs(): Long = if (isTurboSpeed) 25L else 50L
+    private fun optionToNextDelayMs(): Long = if (isTurboSpeed) 95L else 260L
+    private fun questionCooldownMs(): Long = if (isTurboSpeed) 240L else 480L
 
     private val loopRunnable = object : Runnable {
         override fun run() {
@@ -89,15 +118,18 @@ class TreinaAccessibilityService : AccessibilityService() {
                 }
             }
             if (isRunning) {
-                handler.postDelayed(this, LOOP_DELAY_MS)
+                handler.postDelayed(this, loopDelayMs())
             }
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        savedSignPassword = getSharedPreferences(PASS_PREFS, Context.MODE_PRIVATE)
-            .getString(PASS_KEY, "") ?: ""
+        instance = this
+        val prefs = getSharedPreferences(PASS_PREFS, Context.MODE_PRIVATE)
+        savedSignPassword = prefs.getString(PASS_KEY, "") ?: ""
+        hudScale = prefs.getFloat(SCALE_KEY, 1.0f).coerceIn(0.8f, 1.5f)
+        isTurboSpeed = prefs.getBoolean(SPEED_KEY, true)
         if (Settings.canDrawOverlays(this)) {
             showFloatingHud()
         }
@@ -113,6 +145,7 @@ class TreinaAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        instance = null
         stopBot("Serviço encerrado")
         removeFloatingHud()
     }
@@ -139,19 +172,43 @@ class TreinaAccessibilityService : AccessibilityService() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val title = TextView(this).apply {
-            text = "TreinaBot ⚡"
+        tvTitle = TextView(this).apply {
+            text = "TreinaBot"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#38BDF8"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
+        val btnZoomOut = TextView(this).apply {
+            text = " A- "
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            setOnClickListener {
+                hudScale = (hudScale - 0.12f).coerceIn(0.8f, 1.5f)
+                applyHudScale()
+            }
+        }
+
+        val btnZoomIn = TextView(this).apply {
+            text = " A+ "
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            setOnClickListener {
+                hudScale = (hudScale + 0.12f).coerceIn(0.8f, 1.5f)
+                applyHudScale()
+            }
+        }
+
         btnMinimize = TextView(this).apply {
             text = " ▬ "
             textSize = 13f
             setTextColor(Color.WHITE)
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
             setOnClickListener {
                 isMinimized = !isMinimized
                 contentContainer?.visibility = if (isMinimized) View.GONE else View.VISIBLE
@@ -159,8 +216,28 @@ class TreinaAccessibilityService : AccessibilityService() {
             }
         }
 
-        topBar.addView(title)
+        val btnClose = TextView(this).apply {
+            text = " ✕ "
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#F87171"))
+            setPadding(dp(4), dp(2), dp(2), dp(2))
+            setOnClickListener {
+                stopBot("HUD fechado")
+                removeFloatingHud()
+                Toast.makeText(
+                    this@TreinaAccessibilityService,
+                    "HUD fechado. Abra o TreinaBot para reabrir.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        topBar.addView(tvTitle)
+        topBar.addView(btnZoomOut)
+        topBar.addView(btnZoomIn)
         topBar.addView(btnMinimize)
+        topBar.addView(btnClose)
 
         // Content container
         contentContainer = LinearLayout(this).apply {
@@ -228,6 +305,8 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         btnRow.addView(btnToggle)
         btnRow.addView(btnReset)
+        btnRowRef = btnRow
+        btnResetRef = btnReset
 
         btnMode = Button(this).apply {
             text = "Modo: Todos Pendentes"
@@ -312,11 +391,34 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         passRow.addView(etPassword)
         passRow.addView(btnSavePass)
+        passRowRef = passRow
+
+        // Speed selector Switch (Normal vs Turbo)
+        swSpeed = Switch(this).apply {
+            text = if (isTurboSpeed) "Vel: Turbo ⚡" else "Vel: Normal"
+            isChecked = isTurboSpeed
+            textSize = 11f
+            setTextColor(Color.parseColor("#E2E8F0"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(6)
+            }
+            setOnCheckedChangeListener { _, checked ->
+                isTurboSpeed = checked
+                text = if (checked) "Vel: Turbo ⚡" else "Vel: Normal"
+                getSharedPreferences(PASS_PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(SPEED_KEY, checked)
+                    .apply()
+            }
+        }
 
         contentContainer?.addView(tvStatus)
         contentContainer?.addView(tvGabarito)
         contentContainer?.addView(btnRow)
         contentContainer?.addView(btnMode)
+        contentContainer?.addView(swSpeed)
         contentContainer?.addView(passRow)
 
         root.addView(topBar)
@@ -361,6 +463,46 @@ class TreinaAccessibilityService : AccessibilityService() {
         hudView = root
         hudParams = params
         windowManager?.addView(root, params)
+        applyHudScale()
+    }
+
+    private fun applyHudScale() {
+        val s = hudScale.coerceIn(0.8f, 1.5f)
+        getSharedPreferences(PASS_PREFS, Context.MODE_PRIVATE).edit()
+            .putFloat(SCALE_KEY, s)
+            .apply()
+
+        tvTitle?.textSize = 13f * s
+        tvStatus?.textSize = 11f * s
+        tvGabarito?.textSize = 11f * s
+        btnToggle?.textSize = 11f * s
+        btnResetRef?.textSize = 11f * s
+        btnMode?.textSize = 11f * s
+        swSpeed?.textSize = 11f * s
+        etPassword?.textSize = 11f * s
+        btnSavePass?.textSize = 10f * s
+
+        val btnH = dp((34 * s).toInt())
+        (btnToggle?.layoutParams as? LinearLayout.LayoutParams)?.height = btnH
+        (btnResetRef?.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            height = btnH
+            width = dp((68 * s).toInt())
+        }
+        (btnMode?.layoutParams as? LinearLayout.LayoutParams)?.height = dp((30 * s).toInt())
+        (passRowRef?.layoutParams as? LinearLayout.LayoutParams)?.height = dp((32 * s).toInt())
+        (etPassword?.layoutParams as? LinearLayout.LayoutParams)?.height = dp((32 * s).toInt())
+        (btnSavePass?.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            height = dp((32 * s).toInt())
+            width = dp((44 * s).toInt())
+        }
+
+        val params = hudParams ?: return
+        val root = hudView ?: return
+        params.width = dp((228 * s).toInt())
+        try {
+            windowManager?.updateViewLayout(root, params)
+        } catch (_: Exception) {
+        }
     }
 
     private fun setHudFocusable(focusable: Boolean) {
@@ -400,6 +542,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             }
         }
         hudView = null
+        isMinimized = false
     }
 
     private fun startBot() {
@@ -421,6 +564,8 @@ class TreinaAccessibilityService : AccessibilityService() {
                 lastAnsweredQuestion = -1
                 lastResultProcessedKey = ""
                 consecutiveScrolls = 0
+                isVerifyingPass = false
+                verifyUpSwipesRemaining = 0
                 nextAllowedActionTime = 0L
                 btnToggle?.text = "⏸ Pausar"
                 (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#DC2626"))
@@ -718,9 +863,19 @@ class TreinaAccessibilityService : AccessibilityService() {
                             isBusy = false
                         }
 
+                        // If we are scrolling back to the top to start the final verification pass
+                        if (verifyUpSwipesRemaining > 0) {
+                            verifyUpSwipesRemaining--
+                            updateHudStatus("Verificando topo (${3 - verifyUpSwipesRemaining}/3)...")
+                            cooldown(320L)
+                            scrollUpList()
+                            return
+                        }
+
                         // Priority: sign any approved card first!
                         if (signTargetRect != null) {
                             consecutiveScrolls = 0
+                            isVerifyingPass = false
                             resetQuizMemory()
                             activeCardKey = ""
                             passwordFilledTime = 0L
@@ -734,18 +889,29 @@ class TreinaAccessibilityService : AccessibilityService() {
                         }
 
                         if (targetPair == null) {
-                            if (consecutiveScrolls < 2 && runAllMode) {
+                            if (consecutiveScrolls < 3 && runAllMode) {
                                 consecutiveScrolls++
-                                updateHudStatus("Rolando lista...")
-                                cooldown(320L)
+                                val label = if (isVerifyingPass) "Verificando lista..." else "Rolando lista..."
+                                updateHudStatus(label)
+                                cooldown(350L)
                                 scrollDownList()
+                            } else if (runAllMode && !isVerifyingPass) {
+                                // First pass finished: scroll all the way up and do a full verification pass
+                                isVerifyingPass = true
+                                consecutiveScrolls = 0
+                                verifyUpSwipesRemaining = 3
+                                updateHudStatus("Revisando todos do topo...")
+                                cooldown(350L)
+                                scrollUpList()
                             } else {
-                                stopBot("Todos aprovados! ✅")
+                                isVerifyingPass = false
+                                stopBot("Verificado: 100% concluído! ✅")
                             }
                             return
                         }
 
                         consecutiveScrolls = 0
+                        isVerifyingPass = false
 
                         if (activeCardKey.isNotEmpty() && activeCardKey != targetKey) {
                             if (!runAllMode) {
@@ -828,6 +994,20 @@ class TreinaAccessibilityService : AccessibilityService() {
         dispatchGesture(gesture, null, null)
     }
 
+    private fun scrollUpList() {
+        val dm = resources.displayMetrics
+        val cx = dm.widthPixels * 0.5f
+        val startY = dm.heightPixels * 0.28f
+        val endY = dm.heightPixels * 0.78f
+        val path = Path().apply {
+            moveTo(cx, startY)
+            lineTo(cx, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 200L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        dispatchGesture(gesture, null, null)
+    }
+
     // ==================== SCREEN 2: QUESTÃO X (TURBO COMBO) ====================
 
     private fun handleQuestionScreen(
@@ -879,13 +1059,13 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         lastAnsweredQuestion = qIndex
         // Combo: tap option immediately, then tap CONTINUAR/FINALIZAR 95ms later
-        cooldown(240L)
+        cooldown(questionCooldownMs())
         tapCoordinates(chosenRect.centerX().toFloat(), chosenRect.centerY().toFloat())
         handler.postDelayed({
             if (isRunning) {
                 tapCoordinates(actionRect.centerX().toFloat(), actionRect.centerY().toFloat())
             }
-        }, OPTION_TO_NEXT_DELAY_MS)
+        }, optionToNextDelayMs())
     }
 
     private fun extractOptionRects(
@@ -1194,7 +1374,7 @@ class TreinaAccessibilityService : AccessibilityService() {
 
     private fun tapCoordinates(x: Float, y: Float) {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, tapDurationMs())
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         dispatchGesture(gesture, null, null)
     }
