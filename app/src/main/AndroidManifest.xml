@@ -20,7 +20,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher_bot"
-        android:label="TreinaBot"
+        android:label="100Treinamento"
         android:roundIcon="@drawable/ic_launcher_bot"
         android:supportsRtl="true"
         android:theme="@style/Theme.TreinaBot">
@@ -37,7 +37,7 @@
         <service
             android:name=".TreinaAccessibilityService"
             android:exported="true"
-            android:label="TreinaBot Acessibilidade"
+            android:label="100Treinamento"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
