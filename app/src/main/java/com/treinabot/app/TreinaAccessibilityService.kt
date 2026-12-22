@@ -9,9 +9,16 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
@@ -39,6 +46,8 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var tvGabarito: TextView? = null
     private var btnToggle: Button? = null
     private var btnMode: Button? = null
+    private var etPassword: EditText? = null
+    private var btnSavePass: Button? = null
     private var contentContainer: LinearLayout? = null
     private var btnMinimize: TextView? = null
     private var isMinimized = false
@@ -59,6 +68,11 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var nextAllowedActionTime = 0L
     private var activeCardKey = ""
     private var consecutiveScrolls = 0
+    private var savedSignPassword = ""
+    private var passwordFilledTime = 0L
+
+    private val PASS_PREFS = "treinabot_sign_prefs"
+    private val PASS_KEY = "sign_password" 
 
     // Turbo timing constants
     private val LOOP_DELAY_MS = 120L
@@ -82,6 +96,8 @@ class TreinaAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        savedSignPassword = getSharedPreferences(PASS_PREFS, Context.MODE_PRIVATE)
+            .getString(PASS_KEY, "") ?: ""
         if (Settings.canDrawOverlays(this)) {
             showFloatingHud()
         }
@@ -235,10 +251,73 @@ class TreinaAccessibilityService : AccessibilityService() {
             }
         }
 
+        // Password row (Senha) for auto-signing
+        val passRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(32)
+            ).apply {
+                topMargin = dp(6)
+            }
+        }
+
+        etPassword = EditText(this).apply {
+            hint = "Senha (assinar)"
+            setText(savedSignPassword)
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F172A"))
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), Color.parseColor("#475569"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                rightMargin = dp(4)
+            }
+            setOnTouchListener { v, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    setHudFocusable(true)
+                    v.requestFocus()
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                }
+                false
+            }
+        }
+
+        btnSavePass = Button(this).apply {
+            text = "OK"
+            isAllCaps = false
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            setPadding(dp(4), 0, dp(4), 0)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0284C7"))
+                cornerRadius = dp(6).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(32))
+            setOnClickListener {
+                savePasswordFromHud()
+                updateHudStatus(
+                    if (savedSignPassword.isNotEmpty()) "Senha salva ✓" else "Auto-assinar OFF"
+                )
+            }
+        }
+
+        passRow.addView(etPassword)
+        passRow.addView(btnSavePass)
+
         contentContainer?.addView(tvStatus)
         contentContainer?.addView(tvGabarito)
         contentContainer?.addView(btnRow)
         contentContainer?.addView(btnMode)
+        contentContainer?.addView(passRow)
 
         root.addView(topBar)
         root.addView(contentContainer)
@@ -284,6 +363,35 @@ class TreinaAccessibilityService : AccessibilityService() {
         windowManager?.addView(root, params)
     }
 
+    private fun setHudFocusable(focusable: Boolean) {
+        val params = hudParams ?: return
+        val root = hudView ?: return
+        val newFlags = if (focusable) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        if (params.flags != newFlags) {
+            params.flags = newFlags
+            try {
+                windowManager?.updateViewLayout(root, params)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun savePasswordFromHud() {
+        val typed = etPassword?.text?.toString() ?: ""
+        savedSignPassword = typed
+        getSharedPreferences(PASS_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PASS_KEY, typed)
+            .apply()
+        etPassword?.clearFocus()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        etPassword?.windowToken?.let { imm.hideSoftInputFromWindow(it, 0) }
+        setHudFocusable(false)
+    }
+
     private fun removeFloatingHud() {
         hudView?.let {
             try {
@@ -295,6 +403,7 @@ class TreinaAccessibilityService : AccessibilityService() {
     }
 
     private fun startBot() {
+        savePasswordFromHud()
         val key = LicenseManager.getSavedKey(this)
         if (key.isEmpty()) {
             updateHudStatus("🔒 Ative sua chave no app")
@@ -390,6 +499,38 @@ class TreinaAccessibilityService : AccessibilityService() {
             return
         }
 
+        // 1B. Check for SUCESSO popup ("TREINAMENTO ASSINADO COM SUCESSO.")
+        val hasSucesso = allTexts.any {
+            it.contains("ASSINADO COM SUCESSO", ignoreCase = true) ||
+                it.equals("SUCESSO", ignoreCase = true)
+        }
+        val okBtn = findButtonByText(allNodes, "OK")
+        if (hasSucesso && okBtn != null) {
+            passwordFilledTime = 0L
+            updateHudStatus("Assinado! Confirmando OK...")
+            cooldown(350L)
+            tapNode(okBtn)
+            return
+        }
+
+        // 1C. Check for wrong password error popup
+        if (allTexts.any {
+                it.contains("SENHA INCORRETA", ignoreCase = true) ||
+                    it.contains("SENHA INVÁLIDA", ignoreCase = true) ||
+                    it.contains("SENHA INVALIDA", ignoreCase = true)
+            }) {
+            stopBot("Senha incorreta! ❌")
+            return
+        }
+
+        // 1D. Check for CONFIRMAR SENHA modal
+        val isConfirmPasswordModal = allTexts.any { it.equals("CONFIRMAR SENHA", ignoreCase = true) } ||
+            (allTexts.any { it.equals("SUA SENHA", ignoreCase = true) } && findButtonByText(allNodes, "CONFIRMAR") != null)
+        if (isConfirmPasswordModal) {
+            handleConfirmPasswordModal(allNodes)
+            return
+        }
+
         val hasFinalizar = findButtonByText(allNodes, "FINALIZAR") != null
         val hasAvaliar = findButtonByText(allNodes, "AVALIAR") != null
 
@@ -424,6 +565,60 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         updateHudStatus("Aguardando tela do teste...")
+    }
+
+    // ==================== MODAL: CONFIRMAR SENHA ====================
+
+    private fun handleConfirmPasswordModal(allNodes: List<AccessibilityNodeInfo>) {
+        if (savedSignPassword.isEmpty()) {
+            stopBot("Digite sua senha no HUD!")
+            return
+        }
+
+        val confirmarBtn = findButtonByText(allNodes, "CONFIRMAR") ?: return
+        val now = System.currentTimeMillis()
+
+        // If we already filled the password recently, tap CONFIRMAR
+        if (passwordFilledTime > 0L && (now - passwordFilledTime) < 4000L) {
+            updateHudStatus("Confirmando assinatura...")
+            passwordFilledTime = 0L
+            cooldown(450L)
+            tapNode(confirmarBtn)
+            return
+        }
+
+        // Find the password EditText
+        val editNode = allNodes.firstOrNull {
+            it.isEditable || (it.className?.toString()?.contains("EditText", ignoreCase = true) == true)
+        }
+
+        if (editNode == null) {
+            updateHudStatus("Campo de senha não achado")
+            return
+        }
+
+        updateHudStatus("Preenchendo senha...")
+        editNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                savedSignPassword
+            )
+        }
+        val setOk = editNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+
+        if (!setOk) {
+            // Fallback: copy to clipboard and paste
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("pass", savedSignPassword))
+                editNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            } catch (_: Exception) {
+            }
+        }
+
+        passwordFilledTime = System.currentTimeMillis()
+        cooldown(220L)
     }
 
     // ==================== SCREEN 1: TREINAMENTOS PENDENTES ====================
@@ -474,8 +669,15 @@ class TreinaAccessibilityService : AccessibilityService() {
                 mainExecutor,
                 object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
+                        val assinarButtons = allNodes.filter {
+                            it.text?.toString()?.trim().equals("ASSINAR", ignoreCase = true)
+                        }.map { Pair(it, nodeRect(it)) }
+                            .filter { it.second.width() > 0 && it.second.height() > 0 }
+
                         var targetPair: Pair<AccessibilityNodeInfo, Rect>? = null
                         var targetKey = ""
+                        var signTargetRect: Rect? = null
+
                         try {
                             val hwBitmap = Bitmap.wrapHardwareBuffer(
                                 screenshot.hardwareBuffer,
@@ -491,10 +693,21 @@ class TreinaAccessibilityService : AccessibilityService() {
                                         pRect.top < btnRect.top && (btnRect.top - pRect.top) < dp(240)
                                     }
                                     val hasGreenCheck = hasGreenCheckInCard(bmp, btnRect)
-                                    if (!has100 && !hasGreenCheck) {
+
+                                    // If approved (green check or 100%) and password is set -> click ASSINAR on this card!
+                                    if ((has100 || hasGreenCheck) && savedSignPassword.isNotEmpty()) {
+                                        val matchingAssinar = assinarButtons.firstOrNull { (_, aRect) ->
+                                            abs(aRect.centerY() - btnRect.centerY()) < dp(35)
+                                        }
+                                        if (matchingAssinar != null) {
+                                            signTargetRect = matchingAssinar.second
+                                            break
+                                        }
+                                    }
+
+                                    if (!has100 && !hasGreenCheck && targetPair == null) {
                                         targetPair = Pair(btn, btnRect)
                                         targetKey = getCardKey(btnRect)
-                                        break
                                     }
                                 }
                                 bmp.recycle()
@@ -503,6 +716,21 @@ class TreinaAccessibilityService : AccessibilityService() {
                             updateHudStatus("Erro verde: ${e.message?.take(25)}")
                         } finally {
                             isBusy = false
+                        }
+
+                        // Priority: sign any approved card first!
+                        if (signTargetRect != null) {
+                            consecutiveScrolls = 0
+                            resetQuizMemory()
+                            activeCardKey = ""
+                            passwordFilledTime = 0L
+                            updateHudStatus("Clicando ASSINAR...")
+                            cooldown(350L)
+                            tapCoordinates(
+                                signTargetRect!!.centerX().toFloat(),
+                                signTargetRect!!.centerY().toFloat()
+                            )
+                            return
                         }
 
                         if (targetPair == null) {
@@ -949,6 +1177,11 @@ class TreinaAccessibilityService : AccessibilityService() {
         val r = Rect()
         node.getBoundsInScreen(r)
         return r
+    }
+
+    private fun tapNode(node: AccessibilityNodeInfo) {
+        val r = nodeRect(node)
+        tapRect(r, node)
     }
 
     private fun tapRect(r: Rect, fallbackNode: AccessibilityNodeInfo) {
