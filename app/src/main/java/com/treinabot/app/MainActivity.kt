@@ -15,6 +15,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -272,11 +273,49 @@ class MainActivity : AppCompatActivity() {
         }
         btnTutorialRef = btnTutorial
 
+        val btnSupport = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), 0)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#141417"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(46)
+            ).apply {
+                topMargin = dp(10)
+            }
+            setOnClickListener {
+                openWhatsAppUrl(LicenseManager.SUPPORT_URL)
+            }
+        }
+
+        val ivWhatsApp = ImageView(this).apply {
+            setImageResource(R.drawable.ic_whatsapp)
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                rightMargin = dp(8)
+            }
+        }
+
+        val tvSupport = TextView(this).apply {
+            text = "Suporte no WhatsApp"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E4E4E7"))
+        }
+
+        btnSupport.addView(ivWhatsApp)
+        btnSupport.addView(tvSupport)
+
         root.addView(title)
         root.addView(licenseCard)
         root.addView(permCard)
         root.addView(btnTutorial)
         root.addView(tutorialCard)
+        root.addView(btnSupport)
 
         scroll.addView(root)
         setContentView(scroll)
@@ -407,7 +446,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openWhatsAppReceipt() {
-        val url = LicenseManager.RENEW_URL.trim()
+        openWhatsAppUrl(LicenseManager.RENEW_URL)
+    }
+
+    private fun openWhatsAppUrl(rawUrl: String) {
+        val url = rawUrl.trim()
         val uri = Uri.parse(url)
         try {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {

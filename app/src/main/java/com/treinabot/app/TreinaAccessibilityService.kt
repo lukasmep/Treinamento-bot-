@@ -90,7 +90,6 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var maxOptionsObserved = 4
     private val gabarito = mutableMapOf<Int, Int>() // questionIndex(0-based) -> optionIndex(0-based)
     private var lastAnsweredQuestion = -1
-        questionRetryCount = 0
     private var questionRetryCount = 0
     private var lastResultProcessedKey = ""
     private var nextAllowedActionTime = 0L
