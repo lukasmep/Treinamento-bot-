@@ -1,1 +1,4 @@
-
+<resources>
+    <string name="app_name">TreinaBot</string>
+    <string name="accessibility_service_desc">Automatiza testes de treinamento por eliminação (A, B, C, D) salvando as respostas corretas até atingir 100%.</string>
+</resources>
