@@ -363,10 +363,14 @@ class TreinaAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 2. Check for RESULTADO screen
-        val isResultScreen = allTexts.any { it.equals("RESULTADO DO TESTE", ignoreCase = true) } ||
-            (allTexts.any { it.equals("RESULTADO", ignoreCase = true) } &&
-                allTexts.any { it.startsWith("RESPOSTA:", ignoreCase = true) })
+        val hasFinalizar = findButtonByText(allNodes, "FINALIZAR") != null
+        val hasAvaliar = findButtonByText(allNodes, "AVALIAR") != null
+
+        // 2. Check for RESULTADO screen (must have FINALIZAR and NOT AVALIAR, because cards on the list screen also show "RESULTADO DO TESTE")
+        val isResultScreen = hasFinalizar && !hasAvaliar && (
+            allTexts.any { it.equals("RESULTADO DO TESTE", ignoreCase = true) } ||
+                allTexts.any { it.startsWith("RESPOSTA:", ignoreCase = true) }
+            )
 
         if (isResultScreen) {
             handleResultScreen(allNodes)
@@ -386,10 +390,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         // 4. Check for TREINAMENTOS PENDENTES screen
-        val isListScreen = allTexts.any { it.contains("TREINAMENTOS", ignoreCase = true) } &&
-            allTexts.any { it.equals("AVALIAR", ignoreCase = true) }
-
-        if (isListScreen) {
+        if (hasAvaliar) {
             handleTrainingsListScreen(allNodes)
             return
         }
