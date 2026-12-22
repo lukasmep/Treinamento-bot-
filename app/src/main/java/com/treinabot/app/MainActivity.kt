@@ -32,36 +32,30 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#0F172A"))
+            setBackgroundColor(Color.parseColor("#09090B"))
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(36), dp(20), dp(24))
+            setPadding(dp(20), dp(36), dp(20), dp(28))
         }
 
         val title = TextView(this).apply {
-            text = "TreinaBot ⚡"
-            textSize = 28f
+            text = "100Treinamento"
+            textSize = 26f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        }
-
-        val subtitle = TextView(this).apply {
-            text = "Automação de treinamentos por eliminação (A → B → C → D) com salvamento automático de gabarito."
-            textSize = 14f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(6), 0, dp(16))
+            setTextColor(Color.parseColor("#FAFAFA"))
+            setPadding(0, 0, 0, dp(18))
         }
 
         // ==================== LICENSE CARD ====================
         val licenseCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(16))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.parseColor("#38BDF8"))
+                setColor(Color.parseColor("#141417"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#27272A"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -72,39 +66,45 @@ class MainActivity : AppCompatActivity() {
         }
 
         val licenseTitle = TextView(this).apply {
-            text = "Assinatura / Chave de Acesso"
+            text = "Chave de Acesso"
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#38BDF8"))
+            setTextColor(Color.parseColor("#E4E4E7"))
         }
 
         tvLicenseStatus = TextView(this).apply {
             text = "Verificando licença..."
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#FBBF24"))
-            setPadding(0, dp(4), 0, dp(10))
+            setTextColor(Color.parseColor("#A1A1AA"))
+            setPadding(0, dp(4), 0, dp(12))
         }
 
         etLicenseKey = EditText(this).apply {
-            hint = "Ex: TREINA-2026-ABCD"
+            hint = "Digite sua chave (Ex: TREINA-2026-VIP1)"
             setText(LicenseManager.getSavedKey(this@MainActivity))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.parseColor("#FAFAFA"))
+            setHintTextColor(Color.parseColor("#71717A"))
             textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.parseColor("#475569"))
+                setColor(Color.parseColor("#09090B"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
             }
         }
 
-        val btnActivate = makeButton("Ativar / Validar Chave", "#0284C7") {
+        val btnActivate = makeButton(
+            label = "Ativar / Validar Chave",
+            bgHex = "#E4E4E7",
+            textHex = "#09090B",
+            strokeHex = "#E4E4E7",
+            bold = true
+        ) {
             val key = etLicenseKey.text.toString()
             tvLicenseStatus.text = "Validando no servidor..."
-            tvLicenseStatus.setTextColor(Color.parseColor("#FBBF24"))
+            tvLicenseStatus.setTextColor(Color.parseColor("#D4D4D8"))
             LicenseManager.validateLicenseAsync(this, key) { result ->
                 runOnUiThread {
                     tvLicenseStatus.text = result.message
@@ -115,7 +115,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val btnRenew = makeButton("Assinar / Renovar (Pix - ${LicenseManager.PIX_VALUE})", "#7C3AED") {
+        val btnRenew = makeButton(
+            label = "Assinar / Renovar (Pix - ${LicenseManager.PIX_VALUE})",
+            bgHex = "#27272A",
+            textHex = "#FAFAFA",
+            strokeHex = "#52525B",
+            bold = true
+        ) {
             showPixDialog()
         }
 
@@ -125,11 +131,40 @@ class MainActivity : AppCompatActivity() {
         licenseCard.addView(btnActivate)
         licenseCard.addView(btnRenew)
 
-        // ==================== PERMISSIONS ====================
-        tvStatusOverlay = makeStatusView("Permissão de Sobreposição (HUD): verificando...")
-        tvStatusAccess = makeStatusView("Serviço de Acessibilidade: verificando...")
+        // ==================== PERMISSIONS CARD ====================
+        val permCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#141417"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#27272A"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(14)
+            }
+        }
 
-        val btnOverlay = makeButton("1. Ativar Sobreposição (HUD Flutuante)", "#1D4ED8") {
+        val permTitle = TextView(this).apply {
+            text = "Permissões"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E4E4E7"))
+            setPadding(0, 0, 0, dp(6))
+        }
+
+        tvStatusOverlay = makeStatusView("Sobreposição (HUD): verificando...")
+        tvStatusAccess = makeStatusView("Acessibilidade: verificando...")
+
+        val btnOverlay = makeButton(
+            label = "1. Ativar Sobreposição (HUD)",
+            bgHex = "#27272A",
+            textHex = "#F4F4F5",
+            strokeHex = "#3F3F46"
+        ) {
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
@@ -137,36 +172,33 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        val btnAccess = makeButton("2. Ativar Acessibilidade (TreinaBot)", "#047857") {
+        val btnAccess = makeButton(
+            label = "2. Ativar Acessibilidade (100Treinamento)",
+            bgHex = "#27272A",
+            textHex = "#F4F4F5",
+            strokeHex = "#3F3F46"
+        ) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        val btnShowHud = makeButton("Mostrar / Reabrir HUD Flutuante", "#0284C7") {
-            if (!Settings.canDrawOverlays(this)) {
-                android.widget.Toast.makeText(
-                    this,
-                    "Ative primeiro a permissão de Sobreposição (HUD).",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            } else if (!isAccessibilityEnabled()) {
-                android.widget.Toast.makeText(
-                    this,
-                    "Ative primeiro a Acessibilidade do TreinaBot.",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                val ok = TreinaAccessibilityService.showHudIfConnected()
-                val msg = if (ok) "HUD reaberto na tela!" else "Desligue e ligue a Acessibilidade para iniciar o HUD."
-                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        val btnAppInfo = makeButton("Abrir Info do App (Config. Restritas)", "#334155") {
+        val btnAppInfo = makeButton(
+            label = "Info do App (Config. Restritas)",
+            bgHex = "#18181B",
+            textHex = "#D4D4D8",
+            strokeHex = "#27272A"
+        ) {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.parse("package:$packageName")
             }
             startActivity(intent)
         }
+
+        permCard.addView(permTitle)
+        permCard.addView(tvStatusOverlay)
+        permCard.addView(tvStatusAccess)
+        permCard.addView(btnOverlay)
+        permCard.addView(btnAccess)
+        permCard.addView(btnAppInfo)
 
         // ==================== TUTORIAL CARD ====================
         val tutorialCard = LinearLayout(this).apply {
@@ -174,49 +206,49 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
             setPadding(dp(16), dp(14), dp(16), dp(16))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.parseColor("#14B8A6"))
+                setColor(Color.parseColor("#141417"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dp(10)
-                bottomMargin = dp(8)
             }
         }
 
         val tutorialTitle = TextView(this).apply {
-            text = "📖 Passo a Passo para Ativar o Bot"
+            text = "Passo a Passo para Ativar"
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#2DD4BF"))
+            setTextColor(Color.parseColor("#FAFAFA"))
             setPadding(0, 0, 0, dp(8))
         }
 
         val tutorialSteps = TextView(this).apply {
             text = buildString {
-                appendLine("1️⃣ Ative sua Chave:")
-                appendLine("Toque em 'Assinar / Renovar (Pix)' para adquirir sua assinatura. Depois de receber sua chave, cole no campo acima e toque em 'Ativar / Validar Chave'.")
+                appendLine("1. Ative sua Chave:")
+                appendLine("Toque em 'Assinar / Renovar (Pix)' para copiar a chave Pix e enviar o comprovante no WhatsApp. Ao receber sua chave, cole no campo acima e toque em 'Ativar / Validar Chave'.")
                 appendLine()
-                appendLine("2️⃣ Ative a Sobreposição (HUD):")
-                appendLine("Toque em '1. Ativar Sobreposição (HUD Flutuante)', encontre o TreinaBot na lista e ative a chave.")
+                appendLine("2. Ative a Sobreposição (HUD):")
+                appendLine("Toque em '1. Ativar Sobreposição (HUD)', encontre 100Treinamento na lista e ative.")
                 appendLine()
-                appendLine("3️⃣ Libere Configurações Restritas (Android 13+):")
-                appendLine("Se o celular bloquear a Acessibilidade, toque em 'Abrir Info do App (Config. Restritas)' → toque nos 3 pontinhos (⋮) no topo direito (ou role até o final) → toque em 'Permitir configurações restritas'.")
+                appendLine("3. Libere Configurações Restritas (Android 13+):")
+                appendLine("Se o celular bloquear a Acessibilidade, toque em 'Info do App (Config. Restritas)' → toque nos 3 pontinhos (⋮) no topo direito (ou role até o final) → toque em 'Permitir configurações restritas'.")
                 appendLine()
-                appendLine("4️⃣ Ative a Acessibilidade:")
-                appendLine("Toque em '2. Ativar Acessibilidade (TreinaBot)' → vá em 'Apps instalados' (ou 'Serviços transferidos') → escolha TreinaBot e ative. O painel flutuante (HUD) vai aparecer na tela!")
+                appendLine("4. Ative a Acessibilidade:")
+                appendLine("Toque em '2. Ativar Acessibilidade (100Treinamento)' → vá em 'Apps instalados' (ou 'Serviços transferidos') → escolha 100Treinamento e ative. O painel flutuante aparecerá na tela.")
                 appendLine()
-                appendLine("5️⃣ Como usar nos Treinamentos:")
+                appendLine("5. Como usar:")
                 appendLine("• Abra a tela de Treinamentos Pendentes.")
                 appendLine("• (Opcional) Digite sua senha no campo 'Senha (assinar)' do HUD e toque em OK para assinar automaticamente.")
-                appendLine("• Escolha a velocidade (Normal ou Turbo ⚡) e ajuste o tamanho do HUD com A- / A+.")
-                append("• Toque em ▶ Iniciar e deixe o bot responder e conferir tudo!")
+                appendLine("• Escolha a velocidade (Normal ou Turbo) e ajuste o tamanho com A- / A+.")
+                appendLine("• Se fechar o HUD no ✕, basta abrir o app 100Treinamento novamente que ele reaparece sozinho.")
+                append("• Toque em ▶ Iniciar e aguarde a conclusão!")
             }
             textSize = 13f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextColor(Color.parseColor("#D4D4D8"))
             setLineSpacing(dp(2).toFloat(), 1.15f)
         }
 
@@ -224,26 +256,25 @@ class MainActivity : AppCompatActivity() {
         tutorialCard.addView(tutorialSteps)
 
         var btnTutorialRef: Button? = null
-        val btnTutorial = makeButton("📖 Tutorial: Como Ativar o Bot ▼", "#0F766E") {
+        val btnTutorial = makeButton(
+            label = "Tutorial: Como Ativar o Bot ▼",
+            bgHex = "#141417",
+            textHex = "#E4E4E7",
+            strokeHex = "#3F3F46"
+        ) {
             val isOpen = tutorialCard.visibility == View.VISIBLE
             tutorialCard.visibility = if (isOpen) View.GONE else View.VISIBLE
             btnTutorialRef?.text = if (isOpen) {
-                "📖 Tutorial: Como Ativar o Bot ▼"
+                "Tutorial: Como Ativar o Bot ▼"
             } else {
-                "📖 Ocultar Tutorial ▲"
+                "Ocultar Tutorial ▲"
             }
         }
         btnTutorialRef = btnTutorial
 
         root.addView(title)
-        root.addView(subtitle)
         root.addView(licenseCard)
-        root.addView(tvStatusOverlay)
-        root.addView(tvStatusAccess)
-        root.addView(btnOverlay)
-        root.addView(btnAccess)
-        root.addView(btnShowHud)
-        root.addView(btnAppInfo)
+        root.addView(permCard)
         root.addView(btnTutorial)
         root.addView(tutorialCard)
 
@@ -254,6 +285,12 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateStatuses()
+
+        // Automatically reopen HUD if user closed it via X and permissions are active
+        if (Settings.canDrawOverlays(this) && isAccessibilityEnabled()) {
+            TreinaAccessibilityService.showHudIfConnected()
+        }
+
         val savedKey = LicenseManager.getSavedKey(this)
         if (savedKey.isNotEmpty()) {
             LicenseManager.validateLicenseAsync(this, savedKey) { result ->
@@ -265,30 +302,30 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } else {
-            tvLicenseStatus.text = "❌ Nenhuma chave ativada"
-            tvLicenseStatus.setTextColor(Color.parseColor("#F87171"))
+            tvLicenseStatus.text = "Nenhuma chave ativada"
+            tvLicenseStatus.setTextColor(Color.parseColor("#A1A1AA"))
         }
     }
 
     private fun updateStatuses() {
         val overlayOk = Settings.canDrawOverlays(this)
         tvStatusOverlay.text = if (overlayOk) {
-            "✅ Sobreposição (HUD): ATIVADA"
+            "● Sobreposição (HUD): ATIVADA"
         } else {
-            "❌ Sobreposição (HUD): DESATIVADA"
+            "○ Sobreposição (HUD): DESATIVADA"
         }
         tvStatusOverlay.setTextColor(
-            Color.parseColor(if (overlayOk) "#4ADE80" else "#F87171")
+            Color.parseColor(if (overlayOk) "#E4E4E7" else "#71717A")
         )
 
         val accessOk = isAccessibilityEnabled()
         tvStatusAccess.text = if (accessOk) {
-            "✅ Acessibilidade: ATIVADA (HUD ativo)"
+            "● Acessibilidade: ATIVADA"
         } else {
-            "❌ Acessibilidade: DESATIVADA"
+            "○ Acessibilidade: DESATIVADA"
         }
         tvStatusAccess.setTextColor(
-            Color.parseColor(if (accessOk) "#4ADE80" else "#F87171")
+            Color.parseColor(if (accessOk) "#E4E4E7" else "#71717A")
         )
     }
 
@@ -301,21 +338,30 @@ class MainActivity : AppCompatActivity() {
     private fun makeStatusView(text: String): TextView {
         return TextView(this).apply {
             this.text = text
-            textSize = 14f
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(0, dp(3), 0, dp(3))
         }
     }
 
-    private fun makeButton(label: String, colorHex: String, onClick: () -> Unit): Button {
+    private fun makeButton(
+        label: String,
+        bgHex: String,
+        textHex: String,
+        strokeHex: String,
+        bold: Boolean = false,
+        onClick: () -> Unit
+    ): Button {
         return Button(this).apply {
             text = label
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
+            if (bold) setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(textHex))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(colorHex))
+                setColor(Color.parseColor(bgHex))
                 cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor(strokeHex))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

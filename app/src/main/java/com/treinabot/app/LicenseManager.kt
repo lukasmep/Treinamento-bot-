@@ -23,7 +23,7 @@ object LicenseManager {
     const val PIX_KEY = "19989626108"
     const val PIX_KEY_DISPLAY = "(19) 98962-6108"
     const val PIX_VALUE = "R$ 2,00"
-    const val RENEW_URL = "https://wa.me/5519989626108?text=Ol%C3%A1!%20Fiz%20o%20Pix%20de%20R%24%202%2C00%20do%20TreinaBot.%20Segue%20o%20comprovante%20para%20liberar%20minha%20chave!"
+    const val RENEW_URL = "https://wa.me/5519989626108?text=Ol%C3%A1!%20Fiz%20o%20Pix%20de%20R%24%202%2C00%20do%20100Treinamento.%20Segue%20o%20comprovante%20para%20liberar%20minha%20chave!"
 
     private const val PREFS_NAME = "treinabot_license_prefs"
     private const val KEY_LICENSE = "license_key"

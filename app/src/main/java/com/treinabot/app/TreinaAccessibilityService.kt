@@ -160,9 +160,9 @@ class TreinaAccessibilityService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(10))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E60F172A"))
+                setColor(Color.parseColor("#EB09090B"))
                 cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.parseColor("#38BDF8"))
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
             }
         }
 
@@ -173,10 +173,10 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         tvTitle = TextView(this).apply {
-            text = "TreinaBot"
+            text = "100Treinamento"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#38BDF8"))
+            setTextColor(Color.parseColor("#FAFAFA"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
@@ -184,7 +184,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             text = " A- "
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextColor(Color.parseColor("#A1A1AA"))
             setPadding(dp(4), dp(2), dp(4), dp(2))
             setOnClickListener {
                 hudScale = (hudScale - 0.12f).coerceIn(0.8f, 1.5f)
@@ -196,7 +196,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             text = " A+ "
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#38BDF8"))
+            setTextColor(Color.parseColor("#FAFAFA"))
             setPadding(dp(4), dp(2), dp(4), dp(2))
             setOnClickListener {
                 hudScale = (hudScale + 0.12f).coerceIn(0.8f, 1.5f)
@@ -227,7 +227,7 @@ class TreinaAccessibilityService : AccessibilityService() {
                 removeFloatingHud()
                 Toast.makeText(
                     this@TreinaAccessibilityService,
-                    "HUD fechado. Abra o TreinaBot para reabrir.",
+                    "HUD fechado. Abra o 100Treinamento para reabrir.",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -248,14 +248,14 @@ class TreinaAccessibilityService : AccessibilityService() {
         tvStatus = TextView(this).apply {
             text = "Pronto (Turbo)"
             textSize = 11f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextColor(Color.parseColor("#D4D4D8"))
         }
 
         tvGabarito = TextView(this).apply {
             text = "Gabarito: -"
             textSize = 11f
             setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#4ADE80"))
+            setTextColor(Color.parseColor("#A1A1AA"))
             setPadding(0, dp(2), 0, dp(6))
         }
 
@@ -267,10 +267,11 @@ class TreinaAccessibilityService : AccessibilityService() {
             text = "▶ Iniciar"
             isAllCaps = false
             textSize = 11f
-            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#09090B"))
             setPadding(dp(8), 0, dp(8), 0)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#16A34A"))
+                setColor(Color.parseColor("#E4E4E7"))
                 cornerRadius = dp(8).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
@@ -292,7 +293,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             setTextColor(Color.WHITE)
             setPadding(dp(6), 0, dp(6), 0)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#475569"))
+                setColor(Color.parseColor("#27272A"))
                 cornerRadius = dp(8).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(dp(68), dp(34))
@@ -312,11 +313,11 @@ class TreinaAccessibilityService : AccessibilityService() {
             text = "Modo: Todos Pendentes"
             isAllCaps = false
             textSize = 11f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextColor(Color.parseColor("#D4D4D8"))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
+                setColor(Color.parseColor("#18181B"))
                 cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.parseColor("#475569"))
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -347,14 +348,14 @@ class TreinaAccessibilityService : AccessibilityService() {
             setText(savedSignPassword)
             textSize = 11f
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#94A3B8"))
+            setHintTextColor(Color.parseColor("#71717A"))
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setPadding(dp(8), dp(2), dp(8), dp(2))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
+                setColor(Color.parseColor("#09090B"))
                 cornerRadius = dp(6).toFloat()
-                setStroke(dp(1), Color.parseColor("#475569"))
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
                 rightMargin = dp(4)
@@ -377,7 +378,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             setTextColor(Color.WHITE)
             setPadding(dp(4), 0, dp(4), 0)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0284C7"))
+                setColor(Color.parseColor("#27272A"))
                 cornerRadius = dp(6).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(32))
@@ -398,7 +399,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             text = if (isTurboSpeed) "Vel: Turbo ⚡" else "Vel: Normal"
             isChecked = isTurboSpeed
             textSize = 11f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextColor(Color.parseColor("#D4D4D8"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -498,7 +499,7 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         val params = hudParams ?: return
         val root = hudView ?: return
-        params.width = dp((228 * s).toInt())
+        params.width = dp((244 * s).toInt())
         try {
             windowManager?.updateViewLayout(root, params)
         } catch (_: Exception) {
@@ -568,7 +569,8 @@ class TreinaAccessibilityService : AccessibilityService() {
                 verifyUpSwipesRemaining = 0
                 nextAllowedActionTime = 0L
                 btnToggle?.text = "⏸ Pausar"
-                (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#DC2626"))
+                btnToggle?.setTextColor(Color.parseColor("#FAFAFA"))
+                (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#3F3F46"))
                 updateHudStatus("Turbo (Rodada ${optionLetter(currentTrialOption)})")
                 handler.removeCallbacks(loopRunnable)
                 handler.post(loopRunnable)
@@ -582,7 +584,8 @@ class TreinaAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(loopRunnable)
         handler.post {
             btnToggle?.text = "▶ Iniciar"
-            (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#16A34A"))
+            btnToggle?.setTextColor(Color.parseColor("#09090B"))
+            (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#E4E4E7"))
             updateHudStatus(reason)
         }
     }
