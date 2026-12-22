@@ -374,8 +374,8 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         // 3. Check for QUESTION screen (has "QUESTÃO X" + "X/Y" + CONTINUAR or FINALIZAR)
-        val progressMatch = allTexts.firstNotNullOfOrNull { Regex("^(\d+)\s*/\s*(\d+)$").find(it) }
-        val hasQuestaoHeader = allTexts.any { Regex("^QUEST[ÃA]O\s+\d+$", RegexOption.IGNORE_CASE).matches(it) }
+        val progressMatch = allTexts.firstNotNullOfOrNull { Regex("^(\\d+)\\s*/\\s*(\\d+)$").find(it) }
+        val hasQuestaoHeader = allTexts.any { Regex("^QUEST[ÃA]O\\s+\\d+$", RegexOption.IGNORE_CASE).matches(it) }
         val actionBtn = findButtonByText(allNodes, "CONTINUAR") ?: findButtonByText(allNodes, "FINALIZAR")
 
         if (progressMatch != null && hasQuestaoHeader && actionBtn != null) {
@@ -464,10 +464,10 @@ class TreinaAccessibilityService : AccessibilityService() {
         val actionRect = nodeRect(actionBtn)
         val questionStmtNode = allNodes.firstOrNull {
             val t = it.text?.toString()?.trim() ?: ""
-            Regex("^\d+\)\s+.+").matches(t)
+            Regex("^\\d+\\)\\s+.+").matches(t)
         } ?: allNodes.firstOrNull {
             val t = it.text?.toString()?.trim() ?: ""
-            Regex("^QUEST[ÃA]O\s+\d+$", RegexOption.IGNORE_CASE).matches(t)
+            Regex("^QUEST[ÃA]O\\s+\\d+$", RegexOption.IGNORE_CASE).matches(t)
         }
 
         val minY = if (questionStmtNode != null) nodeRect(questionStmtNode).bottom + dp(6) else dp(220)
@@ -545,12 +545,12 @@ class TreinaAccessibilityService : AccessibilityService() {
     private fun handleResultScreen(allNodes: List<AccessibilityNodeInfo>) {
         val scoreNode = allNodes.firstOrNull {
             val t = it.text?.toString()?.trim() ?: ""
-            Regex("^(\d+)\s*/\s*(\d+)$").matches(t)
+            Regex("^(\\d+)\\s*/\\s*(\\d+)$").matches(t)
         }
         val finalizarBtn = findButtonByText(allNodes, "FINALIZAR") ?: return
 
         val scoreText = scoreNode?.text?.toString()?.trim() ?: ""
-        val match = Regex("^(\d+)\s*/\s*(\d+)$").find(scoreText)
+        val match = Regex("^(\\d+)\\s*/\\s*(\\d+)$").find(scoreText)
         val acertos = match?.groupValues?.get(1)?.toInt() ?: -1
         val total = match?.groupValues?.get(2)?.toInt() ?: totalQuestions
 
@@ -601,7 +601,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         // Case C: Partial score (0 < acertos < total) -> inspect ✓ vs X icons via screenshot
         val questaoNodes = allNodes.mapNotNull { node ->
             val t = node.text?.toString()?.trim() ?: ""
-            val m = Regex("^QUEST[ÃA]O\s+(\d+)$", RegexOption.IGNORE_CASE).find(t)
+            val m = Regex("^QUEST[ÃA]O\\s+(\\d+)$", RegexOption.IGNORE_CASE).find(t)
             if (m != null) {
                 Pair(m.groupValues[1].toInt() - 1, nodeRect(node))
             } else null
