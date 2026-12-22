@@ -64,7 +64,9 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var btnToggle: Button? = null
     private var btnMode: Button? = null
     private var etPassword: EditText? = null
+    private var btnTogglePassEye: TextView? = null
     private var btnSavePass: Button? = null
+    private var isPasswordVisible = false
     private var swSpeed: Switch? = null
     private var tvTitle: TextView? = null
     private var btnResetRef: Button? = null
@@ -88,6 +90,8 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var maxOptionsObserved = 4
     private val gabarito = mutableMapOf<Int, Int>() // questionIndex(0-based) -> optionIndex(0-based)
     private var lastAnsweredQuestion = -1
+        questionRetryCount = 0
+    private var questionRetryCount = 0
     private var lastResultProcessedKey = ""
     private var nextAllowedActionTime = 0L
     private var activeCardKey = ""
@@ -371,6 +375,41 @@ class TreinaAccessibilityService : AccessibilityService() {
             }
         }
 
+        isPasswordVisible = false
+        btnTogglePassEye = TextView(this).apply {
+            text = "👁"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#A1A1AA"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18181B"))
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                rightMargin = dp(4)
+            }
+            setOnClickListener {
+                isPasswordVisible = !isPasswordVisible
+                etPassword?.let { et ->
+                    val sel = et.selectionEnd.coerceAtLeast(0)
+                    et.inputType = if (isPasswordVisible) {
+                        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    } else {
+                        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    }
+                    et.setSelection(sel.coerceAtMost(et.text?.length ?: 0))
+                }
+                text = if (isPasswordVisible) "🙈" else "👁"
+                setTextColor(
+                    Color.parseColor(if (isPasswordVisible) "#FAFAFA" else "#A1A1AA")
+                )
+                (background as? GradientDrawable)?.setColor(
+                    Color.parseColor(if (isPasswordVisible) "#27272A" else "#18181B")
+                )
+            }
+        }
+
         btnSavePass = Button(this).apply {
             text = "OK"
             isAllCaps = false
@@ -391,6 +430,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         passRow.addView(etPassword)
+        passRow.addView(btnTogglePassEye)
         passRow.addView(btnSavePass)
         passRowRef = passRow
 
@@ -429,7 +469,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             dp(200),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -481,6 +521,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         btnMode?.textSize = 11f * s
         swSpeed?.textSize = 11f * s
         etPassword?.textSize = 11f * s
+        btnTogglePassEye?.textSize = 12f * s
         btnSavePass?.textSize = 10f * s
 
         val btnH = dp((34 * s).toInt())
@@ -492,6 +533,10 @@ class TreinaAccessibilityService : AccessibilityService() {
         (btnMode?.layoutParams as? LinearLayout.LayoutParams)?.height = dp((30 * s).toInt())
         (passRowRef?.layoutParams as? LinearLayout.LayoutParams)?.height = dp((32 * s).toInt())
         (etPassword?.layoutParams as? LinearLayout.LayoutParams)?.height = dp((32 * s).toInt())
+        (btnTogglePassEye?.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            height = dp((32 * s).toInt())
+            width = dp((32 * s).toInt())
+        }
         (btnSavePass?.layoutParams as? LinearLayout.LayoutParams)?.apply {
             height = dp((32 * s).toInt())
             width = dp((44 * s).toInt())
@@ -509,10 +554,11 @@ class TreinaAccessibilityService : AccessibilityService() {
     private fun setHudFocusable(focusable: Boolean) {
         val params = hudParams ?: return
         val root = hudView ?: return
+        val baseFlags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         val newFlags = if (focusable) {
-            params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            baseFlags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         } else {
-            params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         }
         if (params.flags != newFlags) {
             params.flags = newFlags
@@ -563,6 +609,7 @@ class TreinaAccessibilityService : AccessibilityService() {
                 isRunning = true
                 isBusy = false
                 lastAnsweredQuestion = -1
+        questionRetryCount = 0
                 lastResultProcessedKey = ""
                 consecutiveScrolls = 0
                 isVerifyingPass = false
@@ -595,6 +642,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         currentTrialOption = 0
         gabarito.clear()
         lastAnsweredQuestion = -1
+        questionRetryCount = 0
         lastResultProcessedKey = ""
         updateGabaritoDisplay()
     }
@@ -773,6 +821,7 @@ class TreinaAccessibilityService : AccessibilityService() {
 
     private fun handleTrainingsListScreen(allNodes: List<AccessibilityNodeInfo>) {
         lastAnsweredQuestion = -1
+        questionRetryCount = 0
         lastResultProcessedKey = ""
 
         val avaliarButtons = allNodes.filter {
@@ -1028,12 +1077,22 @@ class TreinaAccessibilityService : AccessibilityService() {
         val targetOption = gabarito[qIndex] ?: currentTrialOption
         val actionRect = nodeRect(actionBtn)
 
-        // Safety net: if we already tapped this question and it hasn't advanced yet, tap CONTINUAR/FINALIZAR
+        // Safety net: if we already tapped this question and it hasn't advanced yet:
+        // 1st retry -> tap CONTINUAR/FINALIZAR; 2nd+ retry -> re-select the option + tap CONTINUAR
         if (lastAnsweredQuestion == qIndex) {
-            updateHudStatus("Q$qNum/$qTotal → Avançando")
-            cooldown(160L)
-            tapRect(actionRect, actionBtn)
-            return
+            questionRetryCount++
+            if (questionRetryCount == 1) {
+                updateHudStatus("Q$qNum/$qTotal → Avançando")
+                cooldown(320L)
+                tapRect(actionRect, actionBtn)
+                return
+            } else {
+                // Option tap probably missed during screen transition; fall through to re-tap option!
+                questionRetryCount = 0
+                lastAnsweredQuestion = -1
+            }
+        } else {
+            questionRetryCount = 0
         }
 
         val questionStmtNode = allNodes.firstOrNull {
