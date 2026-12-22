@@ -46,7 +46,7 @@ class TreinaAccessibilityService : AccessibilityService() {
     // Bot State
     @Volatile
     private var isRunning = false
-    private var runAllMode = false // false = 1 Teste, true = Todos pendentes
+    private var runAllMode = true // true = Todos pendentes (padrão), false = 1 Teste
     private var isBusy = false
 
     // Quiz Solving State
@@ -57,6 +57,8 @@ class TreinaAccessibilityService : AccessibilityService() {
     private var lastAnsweredQuestion = -1
     private var lastResultProcessedKey = ""
     private var lastActionTime = 0L
+    private var activeCardKey = ""
+    private var consecutiveScrolls = 0
 
     private val loopRunnable = object : Runnable {
         override fun run() {
@@ -198,6 +200,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             layoutParams = LinearLayout.LayoutParams(dp(68), dp(34))
             setOnClickListener {
                 resetQuizMemory()
+                activeCardKey = ""
                 updateHudStatus("Memória limpa")
             }
         }
@@ -206,7 +209,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         btnRow.addView(btnReset)
 
         btnMode = Button(this).apply {
-            text = "Modo: 1 Teste"
+            text = "Modo: Todos Pendentes"
             isAllCaps = false
             textSize = 11f
             setTextColor(Color.parseColor("#E2E8F0"))
@@ -291,6 +294,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         isBusy = false
         lastAnsweredQuestion = -1
         lastResultProcessedKey = ""
+        consecutiveScrolls = 0
         btnToggle?.text = "⏸ Pausar"
         (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#DC2626"))
         updateHudStatus("Rodando (Rodada ${optionLetter(currentTrialOption)})")
@@ -366,7 +370,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         val hasFinalizar = findButtonByText(allNodes, "FINALIZAR") != null
         val hasAvaliar = findButtonByText(allNodes, "AVALIAR") != null
 
-        // 2. Check for RESULTADO screen (must have FINALIZAR and NOT AVALIAR, because cards on the list screen also show "RESULTADO DO TESTE")
+        // 2. Check for RESULTADO screen (must have FINALIZAR and NOT AVALIAR)
         val isResultScreen = hasFinalizar && !hasAvaliar && (
             allTexts.any { it.equals("RESULTADO DO TESTE", ignoreCase = true) } ||
                 allTexts.any { it.startsWith("RESPOSTA:", ignoreCase = true) }
@@ -383,6 +387,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         val actionBtn = findButtonByText(allNodes, "CONTINUAR") ?: findButtonByText(allNodes, "FINALIZAR")
 
         if (progressMatch != null && hasQuestaoHeader && actionBtn != null) {
+            consecutiveScrolls = 0
             val qNum = progressMatch.groupValues[1].toInt()
             val qTotal = progressMatch.groupValues[2].toInt()
             handleQuestionScreen(allNodes, qNum, qTotal, actionBtn)
@@ -406,35 +411,182 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         val avaliarButtons = allNodes.filter {
             it.text?.toString()?.trim().equals("AVALIAR", ignoreCase = true)
-        }.sortedBy { nodeRect(it).top }
+        }.map { Pair(it, nodeRect(it)) }
+            .filter { it.second.width() > 0 && it.second.height() > 0 }
+            .sortedBy { it.second.top }
 
         if (avaliarButtons.isEmpty()) {
             updateHudStatus("Nenhum botão AVALIAR")
             return
         }
 
-        // Skip cards whose RESULTADO DO TESTE is already 100%
+        // Collect 100% labels as fallback
         val percentNodes = allNodes.filter {
             val t = it.text?.toString()?.trim() ?: ""
             t.equals("100%", ignoreCase = true)
         }.map { nodeRect(it) }
 
-        val targetAvaliar = avaliarButtons.firstOrNull { btn ->
-            val btnRect = nodeRect(btn)
-            val cardAlready100 = percentNodes.any { pRect ->
-                pRect.top < btnRect.top && (btnRect.top - pRect.top) < dp(240)
+        // Collect card title candidates to identify which card is which
+        val textItems = allNodes.mapNotNull { n ->
+            val t = n.text?.toString()?.trim()
+            if (!t.isNullOrEmpty()) Pair(t, nodeRect(n)) else null
+        }
+
+        fun getCardKey(btnRect: Rect): String {
+            // Pick the topmost meaningful text inside the card above the AVALIAR button
+            val cardTexts = textItems.filter { (t, r) ->
+                r.top < btnRect.top &&
+                    (btnRect.top - r.top) < dp(260) &&
+                    t.length >= 6 &&
+                    !t.equals("SITUAÇÃO ASSINATURA", ignoreCase = true) &&
+                    !t.equals("RESULTADO DO TESTE", ignoreCase = true) &&
+                    !t.equals("DATA CADASTRO", ignoreCase = true) &&
+                    !t.equals("PENDENTE", ignoreCase = true)
+            }.sortedBy { it.second.top }
+            return cardTexts.firstOrNull()?.first ?: "card-${btnRect.top / dp(100)}"
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            isBusy = true
+            updateHudStatus("Verificando ✓ verde...")
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        var targetPair: Pair<AccessibilityNodeInfo, Rect>? = null
+                        var targetKey = ""
+                        try {
+                            val hwBitmap = Bitmap.wrapHardwareBuffer(
+                                screenshot.hardwareBuffer,
+                                screenshot.colorSpace
+                            )
+                            val bmp = hwBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                            hwBitmap?.recycle()
+                            screenshot.hardwareBuffer.close()
+
+                            if (bmp != null) {
+                                for ((btn, btnRect) in avaliarButtons) {
+                                    val has100 = percentNodes.any { pRect ->
+                                        pRect.top < btnRect.top && (btnRect.top - pRect.top) < dp(240)
+                                    }
+                                    val hasGreenCheck = hasGreenCheckInCard(bmp, btnRect)
+                                    if (!has100 && !hasGreenCheck) {
+                                        targetPair = Pair(btn, btnRect)
+                                        targetKey = getCardKey(btnRect)
+                                        break
+                                    }
+                                }
+                                bmp.recycle()
+                            }
+                        } catch (e: Exception) {
+                            updateHudStatus("Erro verde: ${e.message?.take(25)}")
+                        } finally {
+                            isBusy = false
+                        }
+
+                        if (targetPair == null) {
+                            // All visible cards already have green check -> scroll down to check more
+                            if (consecutiveScrolls < 2 && runAllMode) {
+                                consecutiveScrolls++
+                                updateHudStatus("Todos verdes aqui → Rolando...")
+                                lastActionTime = System.currentTimeMillis()
+                                scrollDownList()
+                            } else {
+                                stopBot("Todos os testes aprovados! ✅")
+                            }
+                            return
+                        }
+
+                        consecutiveScrolls = 0
+
+                        // If we switched to a new card (because the previous one got the green check!)
+                        if (activeCardKey.isNotEmpty() && activeCardKey != targetKey) {
+                            if (!runAllMode) {
+                                resetQuizMemory()
+                                activeCardKey = ""
+                                stopBot("Teste aprovado (✓ verde)! ✅")
+                                return
+                            }
+                            resetQuizMemory()
+                        }
+
+                        activeCardKey = targetKey
+                        updateHudStatus("Abrindo teste (Rodada ${optionLetter(currentTrialOption)})...")
+                        lastActionTime = System.currentTimeMillis()
+                        tapCoordinates(
+                            targetPair!!.second.centerX().toFloat(),
+                            targetPair!!.second.centerY().toFloat()
+                        )
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        isBusy = false
+                        updateHudStatus("Falha captura lista ($errorCode)")
+                    }
+                }
+            )
+        } else {
+            // Fallback for Android < 11 (only 100% check)
+            val fallback = avaliarButtons.firstOrNull { (_, btnRect) ->
+                percentNodes.none { pRect ->
+                    pRect.top < btnRect.top && (btnRect.top - pRect.top) < dp(240)
+                }
             }
-            !cardAlready100
+            if (fallback == null) {
+                stopBot("Todos os testes em 100%! ✅")
+                return
+            }
+            updateHudStatus("Abrindo teste (Rodada ${optionLetter(currentTrialOption)})...")
+            lastActionTime = System.currentTimeMillis()
+            tapCoordinates(fallback.second.centerX().toFloat(), fallback.second.centerY().toFloat())
         }
+    }
 
-        if (targetAvaliar == null) {
-            stopBot("Todos os testes em 100%! ✅")
-            return
+    /**
+     * Detects the green circular checkmark icon (✓) on the right side of a training card,
+     * located above the card's AVALIAR button.
+     */
+    private fun hasGreenCheckInCard(bmp: Bitmap, avaliarRect: Rect): Boolean {
+        val left = (bmp.width * 0.68f).toInt().coerceIn(0, bmp.width - 1)
+        val right = (bmp.width * 0.96f).toInt().coerceIn(left + 1, bmp.width)
+        val top = max(0, avaliarRect.top - dp(190))
+        val bottom = max(top + 1, avaliarRect.top - dp(12)).coerceAtMost(bmp.height)
+
+        var greenPixels = 0
+        // Step by 2px for speed
+        var y = top
+        while (y < bottom) {
+            var x = left
+            while (x < right) {
+                val p = bmp.getPixel(x, y)
+                val r = Color.red(p)
+                val g = Color.green(p)
+                val b = Color.blue(p)
+                // Vivid green circle (e.g. #7CB342 / #8BC34A / #4CAF50)
+                if (g > 110 && (g - r) > 25 && (g - b) > 35) {
+                    greenPixels++
+                    if (greenPixels >= 25) return true
+                }
+                x += 2
+            }
+            y += 2
         }
+        return false
+    }
 
-        updateHudStatus("Abrindo teste (Rodada ${optionLetter(currentTrialOption)})...")
-        lastActionTime = System.currentTimeMillis()
-        tapNode(targetAvaliar)
+    private fun scrollDownList() {
+        val dm = resources.displayMetrics
+        val cx = dm.widthPixels * 0.5f
+        val startY = dm.heightPixels * 0.72f
+        val endY = dm.heightPixels * 0.25f
+        val path = Path().apply {
+            moveTo(cx, startY)
+            lineTo(cx, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 350L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        dispatchGesture(gesture, null, null)
     }
 
     // ==================== SCREEN 2: QUESTÃO X ====================
@@ -582,6 +734,7 @@ class TreinaAccessibilityService : AccessibilityService() {
                 updateHudStatus("100% ($acertos/$total)! Próximo...")
                 handler.postDelayed({
                     resetQuizMemory()
+                    activeCardKey = ""
                 }, 900L)
             } else {
                 stopBot("Concluído $acertos/$total! ✅")
