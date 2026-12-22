@@ -9,9 +9,11 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,6 +23,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStatusOverlay: TextView
     private lateinit var tvStatusAccess: TextView
+    private lateinit var tvLicenseStatus: TextView
+    private lateinit var etLicenseKey: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +39,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "TreinaBot"
+            text = "TreinaBot ⚡"
             textSize = 28f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -45,9 +49,82 @@ class MainActivity : AppCompatActivity() {
             text = "Automação de treinamentos por eliminação (A → B → C → D) com salvamento automático de gabarito."
             textSize = 14f
             setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(6), 0, dp(20))
+            setPadding(0, dp(6), 0, dp(16))
         }
 
+        // ==================== LICENSE CARD ====================
+        val licenseCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1E293B"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor("#38BDF8"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(16)
+            }
+        }
+
+        val licenseTitle = TextView(this).apply {
+            text = "Assinatura / Chave de Acesso"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#38BDF8"))
+        }
+
+        tvLicenseStatus = TextView(this).apply {
+            text = "Verificando licença..."
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FBBF24"))
+            setPadding(0, dp(4), 0, dp(10))
+        }
+
+        etLicenseKey = EditText(this).apply {
+            hint = "Ex: TREINA-2026-ABCD"
+            setText(LicenseManager.getSavedKey(this@MainActivity))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F172A"))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.parseColor("#475569"))
+            }
+        }
+
+        val btnActivate = makeButton("Ativar / Validar Chave", "#0284C7") {
+            val key = etLicenseKey.text.toString()
+            tvLicenseStatus.text = "Validando no servidor..."
+            tvLicenseStatus.setTextColor(Color.parseColor("#FBBF24"))
+            LicenseManager.validateLicenseAsync(this, key) { result ->
+                runOnUiThread {
+                    tvLicenseStatus.text = result.message
+                    tvLicenseStatus.setTextColor(
+                        Color.parseColor(if (result.valid) "#4ADE80" else "#F87171")
+                    )
+                }
+            }
+        }
+
+        val btnRenew = makeButton("Assinar / Renovar (Pix)", "#7C3AED") {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(LicenseManager.RENEW_URL))
+            startActivity(intent)
+        }
+
+        licenseCard.addView(licenseTitle)
+        licenseCard.addView(tvLicenseStatus)
+        licenseCard.addView(etLicenseKey)
+        licenseCard.addView(btnActivate)
+        licenseCard.addView(btnRenew)
+
+        // ==================== PERMISSIONS ====================
         tvStatusOverlay = makeStatusView("Permissão de Sobreposição (HUD): verificando...")
         tvStatusAccess = makeStatusView("Serviço de Acessibilidade: verificando...")
 
@@ -70,56 +147,14 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        val guideCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = dp(12).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(20)
-            }
-        }
-
-        val guideTitle = TextView(this).apply {
-            text = "Como usar"
-            textSize = 16f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#38BDF8"))
-            setPadding(0, 0, 0, dp(8))
-        }
-
-        val guideBody = TextView(this).apply {
-            text = """
-                1. Ative a Sobreposição e o Serviço de Acessibilidade acima.
-                   (No Xiaomi/Poco: se a Acessibilidade estiver bloqueada, toque em 'Abrir Info do App' → 3 pontinhos no topo → Permitir configurações restritas.)
-                2. O painel flutuante do TreinaBot vai aparecer na tela.
-                3. Abra o app da empresa na tela de TREINAMENTOS PENDENTES (ou já dentro da Questão 1).
-                4. Escolha o modo:
-                   • 1 Teste: fecha o treinamento atual em 100% e pausa.
-                   • Todos: fecha um e já clica em AVALIAR no próximo pendente.
-                5. Toque em ▶ Iniciar e deixe o bot trabalhar.
-            """.trimIndent()
-            textSize = 13f
-            setLineSpacing(dp(4).toFloat(), 1f)
-            setTextColor(Color.parseColor("#E2E8F0"))
-        }
-
-        guideCard.addView(guideTitle)
-        guideCard.addView(guideBody)
-
         root.addView(title)
         root.addView(subtitle)
+        root.addView(licenseCard)
         root.addView(tvStatusOverlay)
         root.addView(tvStatusAccess)
         root.addView(btnOverlay)
         root.addView(btnAccess)
         root.addView(btnAppInfo)
-        root.addView(guideCard)
 
         scroll.addView(root)
         setContentView(scroll)
@@ -128,6 +163,20 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateStatuses()
+        val savedKey = LicenseManager.getSavedKey(this)
+        if (savedKey.isNotEmpty()) {
+            LicenseManager.validateLicenseAsync(this, savedKey) { result ->
+                runOnUiThread {
+                    tvLicenseStatus.text = result.message
+                    tvLicenseStatus.setTextColor(
+                        Color.parseColor(if (result.valid) "#4ADE80" else "#F87171")
+                    )
+                }
+            }
+        } else {
+            tvLicenseStatus.text = "❌ Nenhuma chave ativada"
+            tvLicenseStatus.setTextColor(Color.parseColor("#F87171"))
+        }
     }
 
     private fun updateStatuses() {
@@ -179,9 +228,9 @@ class MainActivity : AppCompatActivity() {
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(48)
+                dp(46)
             ).apply {
-                topMargin = dp(12)
+                topMargin = dp(10)
             }
             gravity = Gravity.CENTER
             setOnClickListener { onClick() }

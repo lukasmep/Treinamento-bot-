@@ -295,17 +295,31 @@ class TreinaAccessibilityService : AccessibilityService() {
     }
 
     private fun startBot() {
-        isRunning = true
-        isBusy = false
-        lastAnsweredQuestion = -1
-        lastResultProcessedKey = ""
-        consecutiveScrolls = 0
-        nextAllowedActionTime = 0L
-        btnToggle?.text = "⏸ Pausar"
-        (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#DC2626"))
-        updateHudStatus("Turbo (Rodada ${optionLetter(currentTrialOption)})")
-        handler.removeCallbacks(loopRunnable)
-        handler.post(loopRunnable)
+        val key = LicenseManager.getSavedKey(this)
+        if (key.isEmpty()) {
+            updateHudStatus("🔒 Ative sua chave no app")
+            return
+        }
+        updateHudStatus("Validando licença...")
+        LicenseManager.validateLicenseAsync(this, key) { result ->
+            handler.post {
+                if (!result.valid) {
+                    stopBot("🔒 ${result.message.take(26)}")
+                    return@post
+                }
+                isRunning = true
+                isBusy = false
+                lastAnsweredQuestion = -1
+                lastResultProcessedKey = ""
+                consecutiveScrolls = 0
+                nextAllowedActionTime = 0L
+                btnToggle?.text = "⏸ Pausar"
+                (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#DC2626"))
+                updateHudStatus("Turbo (Rodada ${optionLetter(currentTrialOption)})")
+                handler.removeCallbacks(loopRunnable)
+                handler.post(loopRunnable)
+            }
+        }
     }
 
     private fun stopBot(reason: String) {
