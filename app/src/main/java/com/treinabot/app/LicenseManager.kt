@@ -20,7 +20,7 @@ object LicenseManager {
     private const val FIREBASE_DB_URL = "https://treinabot-licencas-default-rtdb.firebaseio.com"
 
     // Link de renovação (WhatsApp, Kiwify, Mercado Pago, etc.)
-    const val RENEW_URL = "Acesse o link para pagar: https://mpago.la/1CVVRZL"
+    const val RENEW_URL = "https://mpago.la/1CVVRZL"
 
     private const val PREFS_NAME = "treinabot_license_prefs"
     private const val KEY_LICENSE = "license_key"
