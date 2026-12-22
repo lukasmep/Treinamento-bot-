@@ -56,9 +56,14 @@ class TreinaAccessibilityService : AccessibilityService() {
     private val gabarito = mutableMapOf<Int, Int>() // questionIndex(0-based) -> optionIndex(0-based)
     private var lastAnsweredQuestion = -1
     private var lastResultProcessedKey = ""
-    private var lastActionTime = 0L
+    private var nextAllowedActionTime = 0L
     private var activeCardKey = ""
     private var consecutiveScrolls = 0
+
+    // Turbo timing constants
+    private val LOOP_DELAY_MS = 120L
+    private val TAP_DURATION_MS = 25L
+    private val OPTION_TO_NEXT_DELAY_MS = 95L
 
     private val loopRunnable = object : Runnable {
         override fun run() {
@@ -70,7 +75,7 @@ class TreinaAccessibilityService : AccessibilityService() {
                 }
             }
             if (isRunning) {
-                handler.postDelayed(this, 650L)
+                handler.postDelayed(this, LOOP_DELAY_MS)
             }
         }
     }
@@ -83,7 +88,7 @@ class TreinaAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // State machine runs on controlled polling loop for stability
+        // State machine runs on fast controlled polling loop for stability
     }
 
     override fun onInterrupt() {
@@ -119,7 +124,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         val title = TextView(this).apply {
-            text = "TreinaBot"
+            text = "TreinaBot ⚡"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#38BDF8"))
@@ -148,7 +153,7 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
 
         tvStatus = TextView(this).apply {
-            text = "Pronto"
+            text = "Pronto (Turbo)"
             textSize = 11f
             setTextColor(Color.parseColor("#E2E8F0"))
         }
@@ -295,9 +300,10 @@ class TreinaAccessibilityService : AccessibilityService() {
         lastAnsweredQuestion = -1
         lastResultProcessedKey = ""
         consecutiveScrolls = 0
+        nextAllowedActionTime = 0L
         btnToggle?.text = "⏸ Pausar"
         (btnToggle?.background as? GradientDrawable)?.setColor(Color.parseColor("#DC2626"))
-        updateHudStatus("Rodando (Rodada ${optionLetter(currentTrialOption)})")
+        updateHudStatus("Turbo (Rodada ${optionLetter(currentTrialOption)})")
         handler.removeCallbacks(loopRunnable)
         handler.post(loopRunnable)
     }
@@ -351,19 +357,22 @@ class TreinaAccessibilityService : AccessibilityService() {
         else -> "${index + 1}"
     }
 
+    private fun cooldown(ms: Long) {
+        nextAllowedActionTime = System.currentTimeMillis() + ms
+    }
+
     // ==================== CORE STATE MACHINE ====================
 
     private fun processCurrentScreen() {
         val root = rootInActiveWindow ?: return
-        val now = System.currentTimeMillis()
-        if (now - lastActionTime < 550L) return
+        if (System.currentTimeMillis() < nextAllowedActionTime) return
 
         val allNodes = collectAllNodes(root)
         val allTexts = allNodes.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }
 
         // 1. Check for Loading Popup ("CARREGANDO...")
         if (allTexts.any { it.equals("CARREGANDO...", ignoreCase = true) || it.contains("CARREGANDO", ignoreCase = true) }) {
-            updateHudStatus("Aguardando carregar...")
+            updateHudStatus("Carregando...")
             return
         }
 
@@ -420,20 +429,17 @@ class TreinaAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Collect 100% labels as fallback
         val percentNodes = allNodes.filter {
             val t = it.text?.toString()?.trim() ?: ""
             t.equals("100%", ignoreCase = true)
         }.map { nodeRect(it) }
 
-        // Collect card title candidates to identify which card is which
         val textItems = allNodes.mapNotNull { n ->
             val t = n.text?.toString()?.trim()
             if (!t.isNullOrEmpty()) Pair(t, nodeRect(n)) else null
         }
 
         fun getCardKey(btnRect: Rect): String {
-            // Pick the topmost meaningful text inside the card above the AVALIAR button
             val cardTexts = textItems.filter { (t, r) ->
                 r.top < btnRect.top &&
                     (btnRect.top - r.top) < dp(260) &&
@@ -448,7 +454,7 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             isBusy = true
-            updateHudStatus("Verificando ✓ verde...")
+            updateHudStatus("Checando ✓ verde...")
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,
                 mainExecutor,
@@ -486,21 +492,19 @@ class TreinaAccessibilityService : AccessibilityService() {
                         }
 
                         if (targetPair == null) {
-                            // All visible cards already have green check -> scroll down to check more
                             if (consecutiveScrolls < 2 && runAllMode) {
                                 consecutiveScrolls++
-                                updateHudStatus("Todos verdes aqui → Rolando...")
-                                lastActionTime = System.currentTimeMillis()
+                                updateHudStatus("Rolando lista...")
+                                cooldown(320L)
                                 scrollDownList()
                             } else {
-                                stopBot("Todos os testes aprovados! ✅")
+                                stopBot("Todos aprovados! ✅")
                             }
                             return
                         }
 
                         consecutiveScrolls = 0
 
-                        // If we switched to a new card (because the previous one got the green check!)
                         if (activeCardKey.isNotEmpty() && activeCardKey != targetKey) {
                             if (!runAllMode) {
                                 resetQuizMemory()
@@ -512,8 +516,8 @@ class TreinaAccessibilityService : AccessibilityService() {
                         }
 
                         activeCardKey = targetKey
-                        updateHudStatus("Abrindo teste (Rodada ${optionLetter(currentTrialOption)})...")
-                        lastActionTime = System.currentTimeMillis()
+                        updateHudStatus("Abrindo (Rodada ${optionLetter(currentTrialOption)})")
+                        cooldown(280L)
                         tapCoordinates(
                             targetPair!!.second.centerX().toFloat(),
                             targetPair!!.second.centerY().toFloat()
@@ -527,7 +531,6 @@ class TreinaAccessibilityService : AccessibilityService() {
                 }
             )
         } else {
-            // Fallback for Android < 11 (only 100% check)
             val fallback = avaliarButtons.firstOrNull { (_, btnRect) ->
                 percentNodes.none { pRect ->
                     pRect.top < btnRect.top && (btnRect.top - pRect.top) < dp(240)
@@ -537,16 +540,12 @@ class TreinaAccessibilityService : AccessibilityService() {
                 stopBot("Todos os testes em 100%! ✅")
                 return
             }
-            updateHudStatus("Abrindo teste (Rodada ${optionLetter(currentTrialOption)})...")
-            lastActionTime = System.currentTimeMillis()
+            updateHudStatus("Abrindo (Rodada ${optionLetter(currentTrialOption)})")
+            cooldown(280L)
             tapCoordinates(fallback.second.centerX().toFloat(), fallback.second.centerY().toFloat())
         }
     }
 
-    /**
-     * Detects the green circular checkmark icon (✓) on the right side of a training card,
-     * located above the card's AVALIAR button.
-     */
     private fun hasGreenCheckInCard(bmp: Bitmap, avaliarRect: Rect): Boolean {
         val left = (bmp.width * 0.68f).toInt().coerceIn(0, bmp.width - 1)
         val right = (bmp.width * 0.96f).toInt().coerceIn(left + 1, bmp.width)
@@ -554,7 +553,6 @@ class TreinaAccessibilityService : AccessibilityService() {
         val bottom = max(top + 1, avaliarRect.top - dp(12)).coerceAtMost(bmp.height)
 
         var greenPixels = 0
-        // Step by 2px for speed
         var y = top
         while (y < bottom) {
             var x = left
@@ -563,14 +561,13 @@ class TreinaAccessibilityService : AccessibilityService() {
                 val r = Color.red(p)
                 val g = Color.green(p)
                 val b = Color.blue(p)
-                // Vivid green circle (e.g. #7CB342 / #8BC34A / #4CAF50)
                 if (g > 110 && (g - r) > 25 && (g - b) > 35) {
                     greenPixels++
                     if (greenPixels >= 25) return true
                 }
-                x += 2
+                x += 3
             }
-            y += 2
+            y += 3
         }
         return false
     }
@@ -584,12 +581,12 @@ class TreinaAccessibilityService : AccessibilityService() {
             moveTo(cx, startY)
             lineTo(cx, endY)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 350L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 200L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         dispatchGesture(gesture, null, null)
     }
 
-    // ==================== SCREEN 2: QUESTÃO X ====================
+    // ==================== SCREEN 2: QUESTÃO X (TURBO COMBO) ====================
 
     private fun handleQuestionScreen(
         allNodes: List<AccessibilityNodeInfo>,
@@ -604,17 +601,16 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         val qIndex = qNum - 1
         val targetOption = gabarito[qIndex] ?: currentTrialOption
+        val actionRect = nodeRect(actionBtn)
 
-        // If we already tapped the option for this question, tap CONTINUAR/FINALIZAR
+        // Safety net: if we already tapped this question and it hasn't advanced yet, tap CONTINUAR/FINALIZAR
         if (lastAnsweredQuestion == qIndex) {
-            updateHudStatus("Q$qNum/$qTotal → Avançando...")
-            lastActionTime = System.currentTimeMillis()
-            tapNode(actionBtn)
+            updateHudStatus("Q$qNum/$qTotal → Avançando")
+            cooldown(160L)
+            tapRect(actionRect, actionBtn)
             return
         }
 
-        // Find the option rows between the question statement and the action button
-        val actionRect = nodeRect(actionBtn)
         val questionStmtNode = allNodes.firstOrNull {
             val t = it.text?.toString()?.trim() ?: ""
             Regex("^\\d+\\)\\s+.+").matches(t)
@@ -637,11 +633,17 @@ class TreinaAccessibilityService : AccessibilityService() {
         val chosenRect = options[safeOptionIdx]
 
         val sourceLabel = if (gabarito.containsKey(qIndex)) "salva" else "teste"
-        updateHudStatus("Q$qNum/$qTotal: marcando ${optionLetter(safeOptionIdx)} ($sourceLabel)")
+        updateHudStatus("Q$qNum/$qTotal: ${optionLetter(safeOptionIdx)} ($sourceLabel) ⚡")
 
         lastAnsweredQuestion = qIndex
-        lastActionTime = System.currentTimeMillis()
+        // Combo: tap option immediately, then tap CONTINUAR/FINALIZAR 95ms later
+        cooldown(240L)
         tapCoordinates(chosenRect.centerX().toFloat(), chosenRect.centerY().toFloat())
+        handler.postDelayed({
+            if (isRunning) {
+                tapCoordinates(actionRect.centerX().toFloat(), actionRect.centerY().toFloat())
+            }
+        }, OPTION_TO_NEXT_DELAY_MS)
     }
 
     private fun extractOptionRects(
@@ -649,7 +651,6 @@ class TreinaAccessibilityService : AccessibilityService() {
         minY: Int,
         maxY: Int
     ): List<Rect> {
-        // Strategy 1: Native checkable nodes (RadioButton)
         val checkables = allNodes.filter { node ->
             val r = nodeRect(node)
             node.isCheckable && r.width() > 0 && r.height() > 0 && r.top >= minY && r.bottom <= maxY
@@ -659,7 +660,6 @@ class TreinaAccessibilityService : AccessibilityService() {
             return deduplicateRows(checkables)
         }
 
-        // Strategy 2: Text nodes inside the option area (works on Flutter / RN / Ionic / custom views)
         val textRects = allNodes.filter { node ->
             val t = node.text?.toString()?.trim() ?: ""
             val r = nodeRect(node)
@@ -701,6 +701,7 @@ class TreinaAccessibilityService : AccessibilityService() {
             Regex("^(\\d+)\\s*/\\s*(\\d+)$").matches(t)
         }
         val finalizarBtn = findButtonByText(allNodes, "FINALIZAR") ?: return
+        val finalizarRect = nodeRect(finalizarBtn)
 
         val scoreText = scoreNode?.text?.toString()?.trim() ?: ""
         val match = Regex("^(\\d+)\\s*/\\s*(\\d+)$").find(scoreText)
@@ -713,8 +714,8 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         val screenKey = "$acertos/$total-round-$currentTrialOption"
         if (lastResultProcessedKey == screenKey) {
-            lastActionTime = System.currentTimeMillis()
-            tapNode(finalizarBtn)
+            cooldown(250L)
+            tapRect(finalizarRect, finalizarBtn)
             return
         }
 
@@ -727,15 +728,15 @@ class TreinaAccessibilityService : AccessibilityService() {
             }
             updateGabaritoDisplay()
             lastResultProcessedKey = screenKey
-            lastActionTime = System.currentTimeMillis()
-            tapNode(finalizarBtn)
+            cooldown(280L)
+            tapRect(finalizarRect, finalizarBtn)
 
             if (runAllMode) {
                 updateHudStatus("100% ($acertos/$total)! Próximo...")
                 handler.postDelayed({
                     resetQuizMemory()
                     activeCardKey = ""
-                }, 900L)
+                }, 300L)
             } else {
                 stopBot("Concluído $acertos/$total! ✅")
             }
@@ -746,9 +747,9 @@ class TreinaAccessibilityService : AccessibilityService() {
         if (acertos == 0) {
             lastResultProcessedKey = screenKey
             advanceToNextOption()
-            updateHudStatus("0/$total → Testando ${optionLetter(currentTrialOption)}")
-            lastActionTime = System.currentTimeMillis()
-            tapNode(finalizarBtn)
+            updateHudStatus("0/$total → Próx: ${optionLetter(currentTrialOption)}")
+            cooldown(280L)
+            tapRect(finalizarRect, finalizarBtn)
             return
         }
 
@@ -768,7 +769,7 @@ class TreinaAccessibilityService : AccessibilityService() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             isBusy = true
-            updateHudStatus("Analisando ✓ e X ($acertos/$total)...")
+            updateHudStatus("Lendo ✓/X ($acertos/$total)...")
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,
                 mainExecutor,
@@ -791,7 +792,6 @@ class TreinaAccessibilityService : AccessibilityService() {
 
                                 bmp.recycle()
 
-                                // Top `acertos` icons are guaranteed to be the ✓ (correct) ones
                                 val correctIndices = if (acertos > 0) {
                                     scored.take(acertos).map { it.first }.toSet()
                                 } else {
@@ -813,8 +813,11 @@ class TreinaAccessibilityService : AccessibilityService() {
                             updateHudStatus("Erro leitura: ${e.message?.take(25)}")
                         } finally {
                             isBusy = false
-                            lastActionTime = System.currentTimeMillis()
-                            tapNode(finalizarBtn)
+                            cooldown(280L)
+                            tapCoordinates(
+                                finalizarRect.centerX().toFloat(),
+                                finalizarRect.centerY().toFloat()
+                            )
                         }
                     }
 
@@ -829,10 +832,6 @@ class TreinaAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Distinguishes the circular checkmark icon (✓ inside circle) from the X icon
-     * located immediately to the left of each "QUESTÃO i" label.
-     */
     private fun classifyCheckVsX(bmp: Bitmap, questaoRect: Rect): Double {
         val h = max(questaoRect.height(), dp(18))
         val searchLeft = max(0, questaoRect.left - (h * 2.8f).toInt())
@@ -938,18 +937,17 @@ class TreinaAccessibilityService : AccessibilityService() {
         return r
     }
 
-    private fun tapNode(node: AccessibilityNodeInfo) {
-        val r = nodeRect(node)
+    private fun tapRect(r: Rect, fallbackNode: AccessibilityNodeInfo) {
         if (r.width() > 0 && r.height() > 0) {
             tapCoordinates(r.centerX().toFloat(), r.centerY().toFloat())
         } else {
-            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            fallbackNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
 
     private fun tapCoordinates(x: Float, y: Float) {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 65L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         dispatchGesture(gesture, null, null)
     }
