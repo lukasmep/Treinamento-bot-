@@ -114,8 +114,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnRenew = makeButton("Assinar / Renovar (Pix)", "#7C3AED") {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(LicenseManager.RENEW_URL))
-            startActivity(intent)
+            try {
+                val url = LicenseManager.RENEW_URL.trim()
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(Intent.createChooser(intent, "Abrir pagamento"))
+            } catch (e: Exception) {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Pix", LicenseManager.RENEW_URL))
+                android.widget.Toast.makeText(
+                    this,
+                    "Link copiado! Cole no navegador.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
 
         licenseCard.addView(licenseTitle)
